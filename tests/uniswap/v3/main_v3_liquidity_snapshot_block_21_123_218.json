@@ -653060,5 +653060,6 @@
       }
     }
   },
-  "snapshot_block": 21123218
+  "snapshot_block": 21123218,
+  "chain_id": 1
 }
