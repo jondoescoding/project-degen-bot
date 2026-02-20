@@ -1,6 +1,8 @@
-"""GHO variable debt token processor for revisions 4+.
+"""GHO variable debt token processor for revision 4.
 
-Revision 4+ deprecates the discount mechanism entirely.
+Revision 4 deprecates the discount mechanism and uses standard rayDiv
+(rounding half up) like earlier revisions. Floor division was added
+in revision 5.
 """
 
 import typing
@@ -18,9 +20,10 @@ from degenbot.aave.processors.base import (
 
 
 class GhoV4Processor(GhoDebtTokenProcessor):
-    """Processor for GHO VariableDebtToken revisions 4+.
+    """Processor for GHO VariableDebtToken revision 4.
 
-    Revisions 4+ have the discount mechanism deprecated.
+    Revision 4 has the discount mechanism deprecated and uses standard
+    rayDiv (rounding half up). Floor division was added in revision 5.
     """
 
     revision = 4
@@ -41,6 +44,29 @@ class GhoV4Processor(GhoDebtTokenProcessor):
         """Revision 4+ does not support discount mechanism."""
         return False
 
+    def calculate_mint_scaled_amount(self, raw_amount: int, index: int) -> int:
+        """Calculate scaled amount from raw underlying amount for mint operations.
+
+        GHO revision 4 uses standard rayDiv (rounding half up) since the discount
+        mechanism was deprecated. The _mintScaled function in the revision 4
+        contract calls amount.rayDiv(index) without any special rounding.
+
+        This method should be called before process_mint_event() to pre-calculate
+        the scaled_delta parameter from the original borrow amount, ensuring
+        consistent rounding with on-chain calculations.
+
+        Args:
+            raw_amount: The raw underlying amount (unscaled)
+            index: The variable debt index
+
+        Returns:
+            The scaled amount (amountScaled)
+        """
+        return self._math_libs["wad_ray"].ray_div(
+            a=raw_amount,
+            b=index,
+        )
+
     def process_mint_event(
         self,
         event_data: DebtMintEvent,
@@ -50,9 +76,14 @@ class GhoV4Processor(GhoDebtTokenProcessor):
     ) -> GhoMintResult:
         """Process a GHO debt mint event without discount.
 
+        For accurate balance tracking, the scaled_delta parameter should be
+        pre-calculated using calculate_mint_scaled_amount() from the original
+        borrow amount (extracted from the BORROW event). This ensures the
+        rounding matches the on-chain Pool contract calculation.
+
         Args:
-            event_data: The mint event data
-            previous_balance: The user's balance before this event
+            event_data: The mint event data from the token contract
+            previous_balance: The user's scaled balance before this event
             previous_index: The index at previous_balance calculation
             previous_discount: Ignored (no discount in rev 4+)
 
@@ -64,10 +95,15 @@ class GhoV4Processor(GhoDebtTokenProcessor):
 
         if event_data.value > event_data.balance_increase:
             # GHO BORROW: emitted in _mintScaled
-            # Revision 4+ uses ceiling division (ray_div_ceil) to match
-            # TokenMath.getVTokenMintScaledAmount behavior.
+            #
+            # Revision 4 uses standard rayDiv (rounding half up) via _mintScaled.
+            # The contract calls amount.rayDiv(index) without floor division.
+            #
+            # When processing BORROW events, the scaled_delta should be pre-calculated
+            # using calculate_mint_scaled_amount() from the original borrow amount
+            # extracted from the BORROW event, not derived from the Mint event values.
             requested_amount = event_data.value - event_data.balance_increase
-            balance_delta = wad_ray_math.ray_div_ceil(
+            balance_delta = wad_ray_math.ray_div(
                 a=requested_amount,
                 b=event_data.index,
             )
@@ -136,10 +172,10 @@ class GhoV4Processor(GhoDebtTokenProcessor):
         # uint256 amountToBurn = amount - balanceIncrease
         requested_amount = event_data.value + event_data.balance_increase
 
-        # uint256 amountScaled = amount.rayDivFloor(index)
-        # Revision 4+ uses floor division to match TokenMath.getVTokenBurnScaledAmount
-        # No discount in rev 4+
-        balance_delta = -wad_ray_math.ray_div_floor(
+        # uint256 amountScaled = amount.rayDiv(index)
+        # Revision 4 uses standard rayDiv (rounding half up) via _burnScaled.
+        # No discount in rev 4.
+        balance_delta = -wad_ray_math.ray_div(
             a=requested_amount,
             b=event_data.index,
         )
