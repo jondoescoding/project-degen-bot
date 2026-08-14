@@ -1,0 +1,15 @@
+[Unit]
+Description=Read-only Curve monitor dashboard
+After=curve-stable-monitor.service
+Wants=curve-stable-monitor.service
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/project-degen-bot
+EnvironmentFile=/etc/default/curve-stable-monitor
+ExecStart=/bin/bash -lc 'exec uv run python scripts/curve_monitor_frontend.py --db-path "$CURVE_MONITOR_DB" --host 127.0.0.1 --port 8091 --mode fork --fork-rpc-url "$ETH_RPC_URL"'
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

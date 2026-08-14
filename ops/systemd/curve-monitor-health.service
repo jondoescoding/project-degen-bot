@@ -1,0 +1,10 @@
+[Unit]
+Description=Curve monitor health check
+After=curve-stable-monitor.service curve-monitor-frontend.service
+Wants=curve-stable-monitor.service curve-monitor-frontend.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/project-degen-bot
+EnvironmentFile=/etc/default/curve-stable-monitor
+ExecStart=/bin/bash -lc 'exec uv run python scripts/curve_monitor_health.py --db-path "$CURVE_MONITOR_DB" --kill-switch-file "$CURVE_MONITOR_KILL_SWITCH_FILE" --max-event-age-seconds 180 --send-telegram-on-attention'

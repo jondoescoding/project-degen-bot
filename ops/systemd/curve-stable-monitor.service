@@ -1,0 +1,16 @@
+[Unit]
+Description=Safe dry-run Curve stablecoin monitor
+After=network-online.target anvil-mainnet-fork.service
+Wants=network-online.target
+Requires=anvil-mainnet-fork.service
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/project-degen-bot
+EnvironmentFile=/etc/default/curve-stable-monitor
+ExecStart=/bin/bash -lc 'exec uv run python scripts/curve_stable_monitor.py --mode fork --tokens "$CURVE_MONITOR_TOKENS" --interval "$CURVE_MONITOR_INTERVAL" --max-pools "$CURVE_MONITOR_MAX_POOLS" --threshold "$CURVE_MONITOR_THRESHOLD" --simulate-candidates --db-path "$CURVE_MONITOR_DB" --kill-switch-file "$CURVE_MONITOR_KILL_SWITCH_FILE" --blocked-pools "$CURVE_MONITOR_BLOCKED_POOLS"'
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
